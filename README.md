@@ -52,7 +52,7 @@ sudo ./install-deps --no-fonts
 export ARIAL_DIR="$HOME/Fonts/Arial"
 ```
 
-## 3. Install Capture One
+## Install Capture One
 
 Run the installer with the --installer option:
 
