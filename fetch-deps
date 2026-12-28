@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Download the build tools into setup's temporary directory.
+download() {
+    curl --silent --show-error --fail --location --retry 2 --proto '=https' --output "$1" "$2"
+    echo "$3  $1" | sha256sum --check
+}
+
+nuget=https://api.nuget.org/v3-flatcontainer
+download compiler.zip "$nuget/microsoft.net.compilers.toolset/4.3.1/microsoft.net.compilers.toolset.4.3.1.nupkg" \
+    ccbb7f75ba7271f5fad020e8b1b4eeffe5c56da5dd3a17797c2943aacf29ef78
+download harmony.zip "$nuget/lib.harmony/2.3.3/lib.harmony.2.3.3.nupkg" \
+    87b63ddb92f04fcb89c30b7ebae473c948dd65e80569eb94aef08b163bc3bf63

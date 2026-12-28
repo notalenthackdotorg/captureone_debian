@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+source "$(dirname "$0")/env.sh"
+
+if [[ ! -f "$data/installed" ]]; then
+    echo "Run ./setup with your Windows installer first." >&2
+    exit 1
+fi
+
+# Keep paths on the same Wine drive when a session uses relative paths.
+args=()
+for arg in "$@"; do
+    if [[ -e "$arg" ]]; then
+        path=$(realpath -- "$arg")
+        case "$path" in
+            "$drive"/*) path="C:${path#"$drive"}" ;;
+            "$HOME"/Pictures/*) path="C:/users/$(id -un)/Pictures/${path#"$HOME"/Pictures/}" ;;
+            *) path="Z:$path" ;;
+        esac
+        arg=${path//\//\\}
+    fi
+    args+=("$arg")
+done
+
+cd "$app"
+export DOTNET_STARTUP_HOOKS='C:\compat.dll'
+exec wine CaptureOne.exe "${args[@]}"

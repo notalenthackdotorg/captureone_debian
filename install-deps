@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+
+# Run as root on a Debian-based system. Leave repository settings to the user.
+case "$*" in
+    '') set -- ttf-mscorefonts-installer ;;
+    --no-fonts) set -- ;;
+    *) echo "Usage: ./install-deps [--no-fonts]" >&2; exit 1 ;;
+esac
+apt-get update
+apt-get install --no-install-recommends \
+    wine wine64 fonts-wine innoextract binutils unzip curl ca-certificates "$@"

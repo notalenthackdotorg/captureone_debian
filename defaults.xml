@@ -1,0 +1,17 @@
+<configuration>
+  <configSections>
+    <sectionGroup name="userSettings">
+      <section name="P1.C1.ApplicationSettings"
+               type="System.Configuration.ClientSettingsSection, System.Configuration.ConfigurationManager"
+               allowExeDefinition="MachineToLocalUser" requirePermission="false" />
+    </sectionGroup>
+  </configSections>
+  <userSettings>
+    <P1.C1.ApplicationSettings>
+      <!-- Do not open the Resource Hub after activation. -->
+      <setting name="WelcomeScreenDoNotShowAgain" serializeAs="String">
+        <value>True</value>
+      </setting>
+    </P1.C1.ApplicationSettings>
+  </userSettings>
+</configuration>

@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+here=$(cd "$(dirname "$0")" && pwd)
+source "$here/env.sh"
+
+fail() { echo "$*" >&2; exit 1; }
+if [[ ${1:-} == --installer ]]; then shift; fi
+[[ $# == 1 && -f $1 ]] || fail "Usage: ./setup --installer /path/to/CaptureOne.exe"
+[[ $EUID != 0 ]] || fail "Run setup as your desktop user."
+for tool in wine innoextract strings curl unzip sha256sum; do
+    command -v "$tool" >/dev/null || fail "Install $tool first."
+done
+[[ ! -e "$data/installed" ]] || fail "Already installed. See README.md to test another version."
+installer=$(realpath -- "$1")
+arial=${ARIAL_DIR:-/usr/share/fonts/truetype/msttcorefonts}
+for font in arial.ttf arialbd.ttf arialbi.ttf ariali.ttf; do
+    [[ -f "$arial/$font" ]] || fail "Missing $arial/$font. See README.md for Arial setup."
+done
+arial=$(realpath -- "$arial")
+
+mkdir -p "$data"
+work=$(mktemp -d "$data/setup.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+echo "Extract Capture One."
+innoextract --silent "$installer"
+[[ -f app/CaptureOne.dll && -f app/CaptureOne.exe ]] || fail "Expected a Capture One 22 installer."
+version=$(strings -el app/CaptureOne.dll | awk '/^FileVersion$/ { getline; print }')
+[[ $version =~ ^[0-9]+(\.[0-9]+){3}$ ]] || fail "Cannot read the Capture One version."
+runtimes=(tmp/windowsdesktop-runtime-*-win-x64.exe)
+[[ -f ${runtimes[0]} && -f tmp/VC_redist.x64.exe ]] || fail "Missing Windows runtimes."
+echo "Prepare Capture One $version."
+"$here/fetch-deps"
+unzip -q compiler.zip 'tasks/net6.0/*'
+cp "$here/Compat.cs" .
+
+echo "Create the Wine environment."
+# Debian packages store Windows zlib and Wine fonts under /usr.
+root=${WINE_ROOT:-/usr}
+windows="$drive/windows"
+if [[ -f "$root/x86_64-w64-mingw32/lib/zlib1.dll" && -f "$root/i686-w64-mingw32/lib/zlib1.dll" ]]; then
+    mkdir -p "$windows/system32" "$windows/syswow64"
+    cp "$root/x86_64-w64-mingw32/lib/zlib1.dll" "$windows/system32/"
+    cp "$root/i686-w64-mingw32/lib/zlib1.dll" "$windows/syswow64/"
+fi
+WINEDLLOVERRIDES="$WINEDLLOVERRIDES;mscoree=" wine wineboot -u
+[[ -f "$windows/syswow64/kernel32.dll" ]] || fail "Wine needs 32-bit Windows support. See README.md."
+mkdir -p "$windows/Fonts"
+fonts="$root/share/wine/fonts"
+[[ -d "$fonts" ]] || fonts="$root/share/fonts/truetype/wine"
+cp "$fonts"/*.ttf "$windows/Fonts/"
+cp -L "$arial"/{arial,arialbd,arialbi,ariali}.ttf "$windows/Fonts/"
+wine reg add 'HKLM\Software\Microsoft\Windows NT\CurrentVersion\Fonts' \
+    /v 'Arial (TrueType)' /d arial.ttf /f
+
+echo "Install the bundled Visual C++ and .NET runtimes."
+wine tmp/VC_redist.x64.exe /install /quiet /norestart
+wine "${runtimes[0]}" /install /quiet /norestart
+
+echo "Build the compatibility hook."
+unzip -qjo harmony.zip lib/net6.0/0Harmony.dll -d "$drive"
+dotnet='C:\Program Files\dotnet'
+runtime=$(basename "${runtimes[0]}" -win-x64.exe)
+lib="$dotnet\shared\Microsoft.NETCore.App\\${runtime#windowsdesktop-runtime-}"
+wine "$dotnet\dotnet.exe" 'tasks\net6.0\bincore\csc.dll' \
+    -target:library '-out:C:\compat.dll' '-r:C:\0Harmony.dll' \
+    "-r:$lib\System.Private.CoreLib.dll" "-r:$lib\System.Runtime.dll" \
+    "-r:$lib\System.Reflection.Emit.dll" "-r:$lib\System.Collections.dll" Compat.cs
+
+# The Open With plugin times out on Wine.
+if [[ -d app/Plugins/OpenWith ]]; then mv app/Plugins/OpenWith "$work/"; fi
+mkdir -p "$app"
+cp -a app/. "$app/"
+# .NET uses the same application ID for all copies of this build.
+settings="$drive/users/$(id -un)/AppData/Local/Capture_One"
+settings="$settings/CaptureOne_StrongName_d421ga4but0sglkc2aqcyyvj2oakugfh/$version"
+mkdir -p "$settings"
+if [[ ! -f "$settings/user.config" ]]; then
+    cp "$here/defaults.xml" "$settings/user.config"
+fi
+touch "$data/installed"
+echo "Setup complete. Run ./capture-one."
